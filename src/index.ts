@@ -29,15 +29,22 @@ if (!VAULT_PATH) {
 }
 
 // Initialize loader
-const loader = new SmartConnectionsLoader(VAULT_PATH);
-await loader.initialize();
+let loader: SmartConnectionsLoader | null = null;
+let searchEngine: SearchEngine | null = null;
 
-// Create search engine after loader is initialized
-const searchEngine = new SearchEngine(loader);
-
-console.error('Smart Connections MCP Server initialized successfully');
-console.error(`Vault: ${VAULT_PATH}`);
-console.error(`Loaded ${loader.getSources().size} notes`);
+try {
+  loader = new SmartConnectionsLoader(VAULT_PATH);
+  await loader.initialize();
+  // Create search engine after loader is initialized
+  searchEngine = new SearchEngine(loader);
+  console.error('Smart Connections MCP Server initialized successfully');
+  console.error(`Vault: ${VAULT_PATH}`);
+  console.error(`Loaded ${loader.getSources().size} notes`);
+} catch (error) {
+  console.error('Warning: Failed to initialize Smart Connections loader:', error instanceof Error ? error.message : String(error));
+  console.error('Server will run in demo mode - tools will return error messages but will be listed correctly');
+  // Continue without loader - tools will return errors but server will still list them
+}
 
 // Create MCP server
 const server = new Server(
@@ -239,6 +246,20 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 // Handle tool execution requests
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
+
+  if (!searchEngine) {
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ 
+            error: 'Smart Connections loader not initialized. Please ensure SMART_VAULT_PATH points to a valid Obsidian vault with Smart Connections embeddings.' 
+          }, null, 2),
+        },
+      ],
+      isError: true,
+    };
+  }
 
   try {
     switch (name) {
